@@ -30,7 +30,7 @@ class HLS_Bridge {
 			$wpdb->prepare(
 				"SELECT e.eve_id, e.eve_location, e.eve_start, e.eve_end, e.eve_zoom, e.eve_zoom_time,
 				        e.eve_type, e.city, e.state, e.cvent_event_id, e.cvent_event_title,
-				        t.event_type_name
+				        t.event_type_name, t.event_type_color
 				 FROM `{$table}` e
 				 LEFT JOIN `{$types}` t ON t.event_type_id = e.eve_type
 				 WHERE e.eve_status = 1
@@ -72,7 +72,7 @@ class HLS_Bridge {
 			$wpdb->prepare(
 				"SELECT e.eve_id, e.eve_location, e.eve_start, e.eve_end, e.eve_zoom, e.eve_zoom_time,
 				        e.eve_status, e.eve_type, e.city, e.state, e.cvent_event_id, e.cvent_event_title,
-				        t.event_type_name
+				        t.event_type_name, t.event_type_color
 				 FROM `{$table}` e
 				 LEFT JOIN `{$types}` t ON t.event_type_id = e.eve_type
 				 WHERE e.eve_id = %d",

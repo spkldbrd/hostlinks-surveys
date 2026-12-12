@@ -45,41 +45,67 @@ class HLS_Admin {
 			return;
 		}
 		echo '<style>
-			.hls-wrap .hls-card{background:#fff;border:1px solid #c3c4c7;padding:16px 18px;margin:16px 0}
-			.hls-wrap .hls-card h2{margin-top:0}
-			.hls-wrap table.widefat td,.hls-wrap table.widefat th{vertical-align:top}
+			.hls-wrap{margin-top:10px}
+			.hls-wrap .hls-card{background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:20px 20px 12px;margin:0 0 16px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+			.hls-wrap .hls-card h2{margin:0 0 12px;font-size:16px;font-weight:700;color:#111827}
+			.hls-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:16px}
+			.hls-title{margin:0;padding:0;font-size:26px;line-height:1.2;font-weight:700;color:#111827}
+			.hls-sub{margin:4px 0 0;color:#6b7280;font-size:13px}
+			.hls-sub .hls-type{margin-right:6px;vertical-align:middle}
+			.hls-back{margin:0 0 6px}
+			.hls-back a{color:#6b7280;text-decoration:none;font-size:13px}
+			.hls-back a:hover{color:#111827}
+			.hls-toolbar{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap}
+			.hls-filters{display:flex;align-items:flex-end;gap:10px}
+			.hls-filter-label{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:600;color:#6b7280}
+			.hls-wrap select,.hls-wrap input[type=search],.hls-wrap input[type=email],.hls-wrap input[type=text],.hls-wrap textarea{border:1px solid #d1d5db;border-radius:8px;min-height:36px;padding:0 10px;background:#fff;color:#111827;box-shadow:none}
+			.hls-wrap textarea{padding:8px 10px;min-height:72px}
+			.hls-search{min-width:220px;height:36px}
+			.hls-table-wrap{overflow-x:auto}
+			.hls-table{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
+			.hls-table thead th{text-align:left;font-size:12px;font-weight:600;color:#6b7280;padding:10px 8px;border-bottom:1px solid #e5e7eb;background:#fff;white-space:nowrap}
+			.hls-table tbody td{padding:8px;border-bottom:1px solid #f3f4f6;vertical-align:middle;color:#111827}
+			.hls-table tbody tr:nth-child(even){background:#fafbfc}
+			.hls-table tbody tr:hover{background:#f3f7fb}
+			.hls-class{font-weight:700}
+			.hls-type{display:inline-block;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600;line-height:1.4;background:#e5e7eb;color:#374151}
+			.hls-type[data-color="bg-primary"]{background:#dbeafe;color:#1d4ed8}
+			.hls-type[data-color="bg-secondary"]{background:#e5e7eb;color:#374151}
+			.hls-type[data-color="bg-success"]{background:#dcfce7;color:#15803d}
+			.hls-type[data-color="bg-danger"]{background:#fee2e2;color:#b91c1c}
+			.hls-type[data-color="bg-warning"]{background:#fef3c7;color:#b45309}
+			.hls-type[data-color="bg-info"]{background:#ede9fe;color:#6d28d9}
+			.hls-type[data-color="bg-dark"]{background:#e5e7eb;color:#111827}
+			.hls-ready{font-weight:700;color:#0a6b00}
 			.hls-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 			.hls-actions form{margin:0}
-			.hls-muted{color:#646970}
+			.hls-muted{color:#6b7280}
 			.hls-names{max-height:520px;overflow:auto}
-			.hls-names table{font-size:13px}
-			.hls-link{font-size:15px;word-break:break-all}
-			.hls-again{background:#fff8e5;border:1px solid #dba617;padding:12px 14px;margin:12px 0}
-			.hls-wrap .hls-tablenav{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0 0}
-			.hls-wrap .button,.hls-wrap input[type=submit]{border-radius:8px!important}
-			.hls-wrap select{border-radius:8px}
+			.hls-link{font-size:14px;word-break:break-all}
+			.hls-link a{color:#1d4ed8}
+			.hls-mail{background:#fafbfc;border:1px solid #e5e7eb;border-radius:12px;padding:14px 16px;margin:0 0 12px}
+			.hls-again{background:#fff8e5;border:1px solid #f3d48a;border-radius:12px;padding:12px 14px;margin:12px 0}
+			.hls-wrap .button,.hls-wrap input[type=submit]{border-radius:8px!important;min-height:32px}
+			.hls-wrap .button.hls-open{background:#fff;border-color:#93c5fd;color:#1d4ed8}
+			.hls-wrap .button.hls-open:hover{background:#eff6ff;border-color:#60a5fa;color:#1d4ed8}
 			.hls-grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(300px,.95fr);gap:16px;align-items:start}
 			.hls-grid>.hls-card{margin:0}
-			.hls-title{margin-bottom:0}
-			.hls-title h2{margin-bottom:6px}
 			.hls-progress{margin-top:12px}
-			.hls-bar{position:relative;height:10px;background:#f0f0f1;border-radius:999px;overflow:hidden}
+			.hls-bar{position:relative;height:10px;background:#f3f4f6;border-radius:999px;overflow:hidden}
 			.hls-bar>span{display:block;height:100%;width:0;background:#2271b1}
 			.hls-bar-indeterminate>span{width:40%;animation:hls-slide 1.1s ease-in-out infinite}
 			@keyframes hls-slide{0%{transform:translateX(-110%)}100%{transform:translateX(280%)}}
-			.hls-spin{display:inline-block;width:14px;height:14px;border:2px solid #c3c4c7;border-top-color:#2271b1;border-radius:50%;animation:hls-spin .7s linear infinite;vertical-align:-2px;margin-right:6px}
+			.hls-spin{display:inline-block;width:14px;height:14px;border:2px solid #e5e7eb;border-top-color:#2271b1;border-radius:50%;animation:hls-spin .7s linear infinite;vertical-align:-2px;margin-right:6px}
 			.hls-spin[hidden]{display:none}
 			@keyframes hls-spin{to{transform:rotate(360deg)}}
 			.hls-busy{position:fixed;inset:0;background:rgba(255,255,255,.72);z-index:100000;display:flex;align-items:center;justify-content:center}
 			.hls-busy[hidden]{display:none}
-			.hls-busy-card{background:#fff;border:1px solid #c3c4c7;padding:18px 20px;width:min(420px,calc(100% - 32px));box-shadow:0 8px 24px rgba(0,0,0,.08)}
+			.hls-busy-card{background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:18px 20px;width:min(420px,calc(100% - 32px));box-shadow:0 8px 24px rgba(16,24,40,.12)}
 			.hls-busy-card p{margin:10px 0 0}
-			@media (max-width:960px){.hls-grid{grid-template-columns:1fr}}
-			.hls-settings{max-width:760px}
-			.hls-settings th{width:180px;text-align:left;padding:10px 12px 10px 0;vertical-align:top}
+			.hls-settings th{width:180px;text-align:left;padding:10px 12px 10px 0;vertical-align:top;font-size:13px;font-weight:600;color:#374151}
 			.hls-settings td{padding:10px 0}
 			.hls-settings input.regular-text,.hls-settings textarea{width:100%;max-width:560px}
-			.hls-settings textarea{min-height:72px}
+			@media (max-width:960px){.hls-grid{grid-template-columns:1fr}.hls-search{min-width:0;width:100%}}
 		</style>';
 	}
 
@@ -174,44 +200,46 @@ class HLS_Admin {
 	}
 
 	private static function render_list(): void {
-		$days  = self::days_from_request();
-		$since = HLS_Bridge::shift_date( wp_date( 'Y-m-d' ), -1 * $days );
+		$days   = self::days_from_request();
+		$since  = HLS_Bridge::shift_date( wp_date( 'Y-m-d' ), -1 * $days );
 		$events = HLS_Bridge::past_classes( $since );
 		$total  = count( $events );
-		$page   = self::list_page_from_request();
-		$slice  = self::page_slice( $events, $page, $total );
 		$ids    = array();
-		foreach ( $slice['rows'] as $event ) {
+		foreach ( $events as $event ) {
 			$ids[] = (int) $event['eve_id'];
 		}
 		$pages = HLS_DB::pages_for_events( $ids );
 
 		echo '<div class="wrap hls-wrap">';
-		echo '<h1>Surveys</h1>';
 		self::render_flash();
 		echo '<div class="hls-card">';
-		echo '<h2>Past classes</h2>';
-		echo '<p class="hls-muted">Classes linked to Cvent that have already ended. Opening one shows who is registered. It does not send email.</p>';
-		echo '<form method="get" class="hls-actions" style="margin-bottom:12px">';
+		echo '<div class="hls-head">';
+		echo '<div>';
+		echo '<h1 class="hls-title">Surveys</h1>';
+		echo '<p class="hls-sub">Showing ' . (int) $total . ' past class' . ( $total === 1 ? '' : 'es' ) . '. Opening one lists who is registered and does not send email.</p>';
+		echo '</div></div>';
+		echo '<form method="get" class="hls-toolbar">';
 		echo '<input type="hidden" name="page" value="hostlinks-surveys">';
-		echo '<label for="hls-days">Ended within</label> ';
+		echo '<div class="hls-filters">';
+		echo '<label class="hls-filter-label" for="hls-days">Ended within';
 		echo '<select id="hls-days" name="days">';
 		foreach ( array( 30, 90, 180, 365 ) as $option ) {
 			echo '<option value="' . esc_attr( (string) $option ) . '" ' . selected( $days, $option, false ) . '>' . esc_html( (string) $option ) . ' days</option>';
 		}
-		echo '</select> ';
-		submit_button( 'Show', 'secondary', '', false );
+		echo '</select></label>';
+		submit_button( 'Apply', 'secondary', '', false );
+		echo '</div>';
+		echo '<input type="search" id="hls-search" class="hls-search" placeholder="Search classes…" autocomplete="off">';
 		echo '</form>';
 
-		echo '<table class="widefat striped"><thead><tr>';
-		echo '<th>Class</th><th>Type</th><th>Dates</th><th>Survey</th><th></th>';
+		echo '<div class="hls-table-wrap"><table class="hls-table" id="hls-table"><thead><tr>';
+		echo '<th>Class</th><th>Dates</th><th>Type</th><th>Survey</th><th></th>';
 		echo '</tr></thead><tbody>';
-		if ( empty( $slice['rows'] ) ) {
-			echo '<tr><td colspan="5">No past classes with a Cvent link in this window.</td></tr>';
+		if ( $total === 0 ) {
+			echo '<tr class="hls-empty"><td colspan="5">No past classes with a Cvent link in this window.</td></tr>';
 		}
-		foreach ( $slice['rows'] as $event ) {
+		foreach ( $events as $event ) {
 			$eve_id = (int) $event['eve_id'];
-			$type   = HLS_Copy::workshop_label( HLS_Copy::type_key( $event ) );
 			$open   = add_query_arg(
 				array(
 					'page'   => 'hostlinks-surveys',
@@ -222,18 +250,18 @@ class HLS_Admin {
 			);
 			$survey = $pages[ $eve_id ]['url'] ?? '';
 			echo '<tr>';
-			echo '<td>' . esc_html( HLS_Bridge::list_label( $event ) ) . '</td>';
-			echo '<td>' . esc_html( $type ) . '</td>';
+			echo '<td class="hls-class">' . esc_html( HLS_Bridge::list_label( $event ) ) . '</td>';
 			echo '<td>' . esc_html( HLS_Copy::format_dates( (string) $event['eve_start'], (string) $event['eve_end'] ) ) . '</td>';
-			echo '<td>' . ( $survey !== '' ? 'Ready' : '<span class="hls-muted">Not created</span>' ) . '</td>';
+			echo '<td>' . self::type_badge( $event ) . '</td>';
+			echo '<td>' . ( $survey !== '' ? '<span class="hls-ready">Ready</span>' : '<span class="hls-muted">Not created</span>' ) . '</td>';
 			echo '<td><a class="button hls-open" href="' . esc_url( $open ) . '">Open</a></td>';
 			echo '</tr>';
 		}
-		echo '</tbody></table>';
-		self::render_pagination( $total, $page, $days );
+		echo '</tbody></table></div>';
 		echo '</div>';
 		self::render_busy_overlay( 'Opening this class…' );
 		self::render_open_script();
+		self::render_search_script();
 		echo '</div>';
 	}
 
@@ -249,16 +277,14 @@ class HLS_Admin {
 		);
 
 		echo '<div class="wrap hls-wrap">';
-		echo '<h1>Surveys</h1>';
 		self::render_flash();
-		echo '<p><a href="' . esc_url( $back ) . '">&larr; Past classes</a></p>';
+		echo '<p class="hls-back"><a href="' . esc_url( $back ) . '">&larr; Past classes</a></p>';
 
 		if ( ! $event ) {
 			echo '<div class="notice notice-error"><p>Class not found.</p></div></div>';
 			return;
 		}
 
-		$type  = HLS_Copy::workshop_label( HLS_Copy::type_key( $event ) );
 		$dates = HLS_Copy::format_dates( (string) $event['eve_start'], (string) $event['eve_end'] );
 		$place = HLS_Copy::place( $event );
 		$page  = HLS_DB::page_for_event( $eve_id );
@@ -266,10 +292,12 @@ class HLS_Admin {
 		$nonce = wp_create_nonce( 'hls_class' );
 
 		echo '<div class="hls-screen" data-eve="' . esc_attr( (string) $eve_id ) . '" data-nonce="' . esc_attr( $nonce ) . '" data-ajax="' . esc_url( admin_url( 'admin-ajax.php' ) ) . '">';
-		echo '<div class="hls-card hls-title">';
-		echo '<h2>' . esc_html( HLS_Bridge::list_label( $event ) ) . '</h2>';
-		echo '<p>' . esc_html( $type ) . ' · ' . esc_html( $place ) . ' · ' . esc_html( $dates ) . '</p>';
-		echo '</div>';
+		echo '<div class="hls-card">';
+		echo '<div class="hls-head">';
+		echo '<div>';
+		echo '<h1 class="hls-title">' . esc_html( HLS_Bridge::list_label( $event ) ) . '</h1>';
+		echo '<p class="hls-sub">' . self::type_badge( $event ) . ' <span>' . esc_html( $place . ' · ' . $dates ) . '</span></p>';
+		echo '</div></div></div>';
 
 		echo '<div class="hls-grid">';
 		echo '<div class="hls-card">';
@@ -290,7 +318,7 @@ class HLS_Admin {
 			echo '<p class="hls-muted">From ' . esc_html( $mail['from_name'] ) . ' &lt;' . esc_html( $mail['from_email'] ) . '&gt;<br>';
 			echo 'Subject: ' . esc_html( HLS_Copy::subject( $event ) );
 			echo ' · <a href="' . esc_url( admin_url( 'admin.php?page=hostlinks-surveys-settings' ) ) . '">Edit template</a></p>';
-			echo '<div class="hls-card" style="margin:0 0 12px">' . wp_kses_post( HLS_Mailer::message_html( $event, $url ) ) . '</div>';
+			echo '<div class="hls-mail">' . wp_kses_post( HLS_Mailer::message_html( $event, $url ) ) . '</div>';
 			echo '<div id="hls-already"></div>';
 			echo '<form method="post" id="hls-send-form" data-ready="0">';
 			wp_nonce_field( 'hls_send' );
@@ -339,6 +367,49 @@ class HLS_Admin {
 		echo '<div class="hls-bar hls-bar-indeterminate"><span></span></div>';
 		echo '<p><span class="hls-spin"></span><span id="hls-busy-text">' . esc_html( $text ) . '</span></p>';
 		echo '</div></div>';
+	}
+
+	private static function render_search_script(): void {
+		echo '<script>
+		(function () {
+			var input = document.getElementById("hls-search");
+			var table = document.getElementById("hls-table");
+			if (!input || !table) return;
+			input.addEventListener("keydown", function (event) {
+				if (event.key === "Enter") event.preventDefault();
+			});
+			input.addEventListener("input", function () {
+				var q = input.value.toLowerCase();
+				table.querySelectorAll("tbody tr").forEach(function (row) {
+					if (row.classList.contains("hls-empty")) return;
+					row.hidden = q !== "" && row.textContent.toLowerCase().indexOf(q) === -1;
+				});
+			});
+		})();
+		</script>';
+	}
+
+	/**
+	 * @param array<string,mixed> $event
+	 */
+	private static function type_badge( array $event ): string {
+		$key   = HLS_Copy::type_key( $event );
+		$name  = trim( (string) ( $event['event_type_name'] ?? '' ) );
+		$color = (string) ( $event['event_type_color'] ?? '' );
+		$known = array( 'bg-primary', 'bg-secondary', 'bg-success', 'bg-danger', 'bg-warning', 'bg-info', 'bg-dark' );
+		if ( $name === '' ) {
+			$name = HLS_Copy::workshop_label( $key );
+		}
+		if ( ! in_array( $color, $known, true ) ) {
+			if ( $key === 'management' ) {
+				$color = 'bg-danger';
+			} elseif ( $key === 'subaward' ) {
+				$color = 'bg-info';
+			} else {
+				$color = 'bg-secondary';
+			}
+		}
+		return '<span class="hls-type" data-color="' . esc_attr( $color ) . '">' . esc_html( $name ) . '</span>';
 	}
 
 	private static function render_open_script(): void {
@@ -637,10 +708,12 @@ class HLS_Admin {
 		}
 		$settings = HLS_Settings::get();
 		echo '<div class="wrap hls-wrap">';
-		echo '<h1>Survey settings</h1>';
 		self::render_flash();
 		echo '<div class="hls-card">';
-		echo '<p class="hls-muted">These pieces are used for every survey email. <code>{workshop}</code> is the workshop name, <code>{place}</code> is the city or webinar line, and <code>{dates}</code> is the class date. The survey link is added after the feedback line.</p>';
+		echo '<div class="hls-head"><div>';
+		echo '<h1 class="hls-title">Survey settings</h1>';
+		echo '<p class="hls-sub">These pieces are used for every survey email. <code>{workshop}</code>, <code>{place}</code>, and <code>{dates}</code> fill in for each class. The survey link is added after the feedback line.</p>';
+		echo '</div></div>';
 		echo '<form method="post">';
 		wp_nonce_field( 'hls_save_settings' );
 		echo '<input type="hidden" name="hls_action" value="save_settings">';
@@ -929,8 +1002,8 @@ class HLS_Admin {
 		ob_start();
 		$count = count( $people );
 		echo '<p><strong>' . (int) $count . '</strong> registered. Canceled registrations are not included.</p>';
-		echo '<div class="hls-names">';
-		echo '<table class="widefat striped"><thead><tr><th>Name</th><th>Email</th><th>Survey email</th></tr></thead><tbody>';
+		echo '<div class="hls-names hls-table-wrap">';
+		echo '<table class="hls-table"><thead><tr><th>Name</th><th>Email</th><th>Survey email</th></tr></thead><tbody>';
 		if ( $count === 0 ) {
 			echo '<tr><td colspan="3">No one to email.</td></tr>';
 		}
