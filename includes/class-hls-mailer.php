@@ -9,9 +9,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class HLS_Mailer {
 
-	const FROM_NAME  = 'Client Services';
-	const FROM_EMAIL = 'cs@grantwritingusa.net';
-
 	/**
 	 * @param array<string,mixed> $event
 	 * @param array<int,array{name:string,email:string,status:string}> $recipients
@@ -21,10 +18,7 @@ class HLS_Mailer {
 		$eve_id  = (int) $event['eve_id'];
 		$subject = HLS_Copy::subject( $event );
 		$body    = self::message_html( $event, $url );
-		$headers = array(
-			'Content-Type: text/html; charset=UTF-8',
-			'From: ' . self::FROM_NAME . ' <' . self::FROM_EMAIL . '>',
-		);
+		$headers = self::headers();
 
 		$prior = array();
 		foreach ( HLS_DB::sends_for_event( $eve_id ) as $row ) {
@@ -66,11 +60,42 @@ class HLS_Mailer {
 	public static function send_one( array $event, string $url, string $email ): bool {
 		$subject = HLS_Copy::subject( $event );
 		$body    = self::message_html( $event, $url );
-		$headers = array(
-			'Content-Type: text/html; charset=UTF-8',
-			'From: ' . self::FROM_NAME . ' <' . self::FROM_EMAIL . '>',
+		return self::deliver( (int) $event['eve_id'], $email, $subject, $body, self::headers() );
+	}
+
+	/**
+	 * One copy to a single address. Does not log a class send.
+	 *
+	 * @param array<string,mixed> $event
+	 * @return true|WP_Error
+	 */
+	public static function send_test( array $event, string $url, string $to ) {
+		$to = sanitize_email( $to );
+		if ( ! is_email( $to ) ) {
+			return new WP_Error( 'hls_test', 'Enter a valid email address for the test.' );
+		}
+		$banner = '<p><em>This is a test. It was not sent to the class.</em></p>';
+		$ok     = wp_mail(
+			$to,
+			'[Test] ' . HLS_Copy::subject( $event ),
+			self::message_html( $event, $url, $banner ),
+			self::headers()
 		);
-		return self::deliver( (int) $event['eve_id'], $email, $subject, $body, $headers );
+		if ( ! $ok ) {
+			return new WP_Error( 'hls_test', 'The test email did not send. Check SMTP2GO.' );
+		}
+		return true;
+	}
+
+	/**
+	 * @return array<int,string>
+	 */
+	private static function headers(): array {
+		$from = HLS_Settings::get();
+		return array(
+			'Content-Type: text/html; charset=UTF-8',
+			'From: ' . $from['from_name'] . ' <' . $from['from_email'] . '>',
+		);
 	}
 
 	/**
@@ -89,13 +114,21 @@ class HLS_Mailer {
 	/**
 	 * @param array<string,mixed> $event
 	 */
-	public static function message_html( array $event, string $url ): string {
-		$intro = esc_html( HLS_Copy::email_intro( $event ) );
-		$href  = esc_url( $url );
-		$label = esc_html( $url );
-		$html  = '<p>' . $intro . '</p>';
-		$html .= '<p>Please share your feedback:<br><a href="' . $href . '">' . $label . '</a></p>';
-		$html .= '<p>Client Services Team</p>';
+	public static function message_html( array $event, string $url, string $prefix_html = '' ): string {
+		$settings = HLS_Settings::get();
+		$intro    = esc_html( HLS_Copy::email_intro( $event ) );
+		$ask      = esc_html( $settings['ask'] );
+		$sign     = nl2br( esc_html( $settings['signoff'] ) );
+		$href     = esc_url( $url );
+		$label    = esc_html( $url );
+		$html     = $prefix_html;
+		if ( $intro !== '' ) {
+			$html .= '<p>' . $intro . '</p>';
+		}
+		$html .= '<p>' . ( $ask !== '' ? $ask . '<br>' : '' ) . '<a href="' . $href . '">' . $label . '</a></p>';
+		if ( $sign !== '' ) {
+			$html .= '<p>' . $sign . '</p>';
+		}
 		return '<div style="font-family:Calibri,Arial,sans-serif;font-size:16px;line-height:1.45;color:#222;">' . $html . '</div>';
 	}
 }

@@ -16,6 +16,7 @@ class HLS_Admin {
 		add_action( 'wp_ajax_hls_load_attendees', array( __CLASS__, 'ajax_load_attendees' ) );
 		add_action( 'wp_ajax_hls_create_page', array( __CLASS__, 'ajax_create_page' ) );
 		add_action( 'wp_ajax_hls_send_batch', array( __CLASS__, 'ajax_send_batch' ) );
+		add_action( 'wp_ajax_hls_send_test', array( __CLASS__, 'ajax_send_test' ) );
 	}
 
 	public static function register_menus(): void {
@@ -28,11 +29,19 @@ class HLS_Admin {
 			'dashicons-feedback',
 			60
 		);
+		add_submenu_page(
+			'hostlinks-surveys',
+			'Survey settings',
+			'Settings',
+			'manage_options',
+			'hostlinks-surveys-settings',
+			array( __CLASS__, 'render_settings' )
+		);
 	}
 
 	public static function styles(): void {
 		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
-		if ( $page !== 'hostlinks-surveys' ) {
+		if ( $page !== 'hostlinks-surveys' && $page !== 'hostlinks-surveys-settings' ) {
 			return;
 		}
 		echo '<style>
@@ -66,6 +75,11 @@ class HLS_Admin {
 			.hls-busy-card{background:#fff;border:1px solid #c3c4c7;padding:18px 20px;width:min(420px,calc(100% - 32px));box-shadow:0 8px 24px rgba(0,0,0,.08)}
 			.hls-busy-card p{margin:10px 0 0}
 			@media (max-width:960px){.hls-grid{grid-template-columns:1fr}}
+			.hls-settings{max-width:760px}
+			.hls-settings th{width:180px;text-align:left;padding:10px 12px 10px 0;vertical-align:top}
+			.hls-settings td{padding:10px 0}
+			.hls-settings input.regular-text,.hls-settings textarea{width:100%;max-width:560px}
+			.hls-settings textarea{min-height:72px}
 		</style>';
 	}
 
@@ -74,6 +88,10 @@ class HLS_Admin {
 			return;
 		}
 		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
+		if ( $page === 'hostlinks-surveys-settings' ) {
+			self::handle_settings_post();
+			return;
+		}
 		if ( $page !== 'hostlinks-surveys' || empty( $_POST['hls_action'] ) ) {
 			return;
 		}
@@ -268,8 +286,10 @@ class HLS_Admin {
 			echo '</form>';
 		} else {
 			echo '<p class="hls-link"><a href="' . esc_url( $url ) . '" target="_blank" rel="noopener">' . esc_html( $url ) . '</a></p>';
-			echo '<p class="hls-muted">From Client Services &lt;' . esc_html( HLS_Mailer::FROM_EMAIL ) . '&gt;<br>';
-			echo 'Subject: ' . esc_html( HLS_Copy::subject( $event ) ) . '</p>';
+			$mail = HLS_Settings::get();
+			echo '<p class="hls-muted">From ' . esc_html( $mail['from_name'] ) . ' &lt;' . esc_html( $mail['from_email'] ) . '&gt;<br>';
+			echo 'Subject: ' . esc_html( HLS_Copy::subject( $event ) );
+			echo ' · <a href="' . esc_url( admin_url( 'admin.php?page=hostlinks-surveys-settings' ) ) . '">Edit template</a></p>';
 			echo '<div class="hls-card" style="margin:0 0 12px">' . wp_kses_post( HLS_Mailer::message_html( $event, $url ) ) . '</div>';
 			echo '<div id="hls-already"></div>';
 			echo '<form method="post" id="hls-send-form" data-ready="0">';
@@ -278,8 +298,15 @@ class HLS_Admin {
 			echo '<input type="hidden" name="eve_id" value="' . esc_attr( (string) $eve_id ) . '">';
 			echo '<input type="hidden" name="days" value="' . esc_attr( (string) $days ) . '">';
 			echo '<p id="hls-again-check" hidden><label><input type="checkbox" name="mail_again" value="1"> Mail these people again</label></p>';
+			$test_to = $mail['test_email'];
+			if ( ! is_email( $test_to ) ) {
+				$me      = wp_get_current_user();
+				$test_to = (string) $me->user_email;
+			}
 			echo '<p class="hls-actions"><span class="hls-spin" id="hls-send-wait"></span>';
 			submit_button( 'Send emails', 'primary', 'submit', false, array( 'id' => 'hls-send', 'disabled' => 'disabled' ) );
+			echo '<input id="hls-test-email" type="email" class="regular-text" value="' . esc_attr( $test_to ) . '" placeholder="Test email" style="max-width:240px">';
+			echo '<button type="button" class="button" id="hls-send-test">Send test</button>';
 			echo '</p>';
 			self::render_progress( 'hls-send-progress' );
 			echo '</form>';
@@ -422,6 +449,42 @@ class HLS_Admin {
 			}
 
 			var sendForm = document.getElementById("hls-send-form");
+			var testBtn = document.getElementById("hls-send-test");
+			if (testBtn) {
+				var testInput = document.getElementById("hls-test-email");
+				if (testInput) {
+					testInput.addEventListener("keydown", function (event) {
+						if (event.key === "Enter") {
+							event.preventDefault();
+							testBtn.click();
+						}
+					});
+				}
+				testBtn.addEventListener("click", function () {
+					var input = document.getElementById("hls-test-email");
+					var sendBtn = document.getElementById("hls-send");
+					var keepSendOff = !sendForm || sendForm.dataset.ready !== "1";
+					testBtn.disabled = true;
+					if (sendBtn) sendBtn.disabled = true;
+					showProgress("hls-send-progress", "Sending test…", 0, true);
+					post("hls_send_test", { test_email: input ? input.value : "" }).then(function (data) {
+						if (!data || !data.success) {
+							throw new Error((data && data.data && data.data.message) ? data.data.message : "The test email did not send.");
+						}
+						showProgress("hls-send-progress", data.data.message || "Test sent.", 100, false);
+						var spin = document.querySelector("#hls-send-progress .hls-spin");
+						if (spin) spin.hidden = true;
+						testBtn.disabled = false;
+						if (sendBtn) sendBtn.disabled = keepSendOff;
+					}).catch(function (err) {
+						showProgress("hls-send-progress", err && err.message ? err.message : "The test email did not send.", 0, false);
+						var spin = document.querySelector("#hls-send-progress .hls-spin");
+						if (spin) spin.hidden = true;
+						testBtn.disabled = false;
+						if (sendBtn) sendBtn.disabled = keepSendOff;
+					});
+				});
+			}
 			if (sendForm) {
 				sendForm.addEventListener("submit", function (event) {
 					event.preventDefault();
@@ -430,6 +493,7 @@ class HLS_Admin {
 					var box = sendForm.querySelector("[name=mail_again]");
 					var again = box && box.checked ? "1" : "0";
 					if (button) button.disabled = true;
+					if (testBtn) testBtn.disabled = true;
 					showProgress("hls-send-progress", "Preparing the list…", 0, true);
 					post("hls_send_batch", { mode: "start", mail_again: again }).then(function (data) {
 						if (!data || !data.success) {
@@ -441,6 +505,7 @@ class HLS_Admin {
 							var spin = document.querySelector("#hls-send-progress .hls-spin");
 							if (spin) spin.hidden = true;
 							if (button) button.disabled = false;
+							if (testBtn) testBtn.disabled = false;
 							return;
 						}
 						var done = 0;
@@ -465,6 +530,7 @@ class HLS_Admin {
 						var spin = document.querySelector("#hls-send-progress .hls-spin");
 						if (spin) spin.hidden = true;
 						if (button) button.disabled = false;
+						if (testBtn) testBtn.disabled = false;
 					});
 				});
 			}
@@ -563,6 +629,87 @@ class HLS_Admin {
 
 	private static function flash_key(): string {
 		return 'hls_flash_' . get_current_user_id();
+	}
+
+	public static function render_settings(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		$settings = HLS_Settings::get();
+		echo '<div class="wrap hls-wrap">';
+		echo '<h1>Survey settings</h1>';
+		self::render_flash();
+		echo '<div class="hls-card">';
+		echo '<p class="hls-muted">These pieces are used for every survey email. <code>{workshop}</code> is the workshop name, <code>{place}</code> is the city or webinar line, and <code>{dates}</code> is the class date. The survey link is added after the feedback line.</p>';
+		echo '<form method="post">';
+		wp_nonce_field( 'hls_save_settings' );
+		echo '<input type="hidden" name="hls_action" value="save_settings">';
+		echo '<table class="hls-settings"><tbody>';
+		self::settings_row( 'from_name', 'From name', $settings['from_name'] );
+		self::settings_row( 'from_email', 'From email', $settings['from_email'], 'email' );
+		self::settings_row( 'test_email', 'Default test email', $settings['test_email'], 'email' );
+		self::settings_row( 'subject', 'Subject', $settings['subject'] );
+		self::settings_area( 'intro_in_person', 'Intro, in person', $settings['intro_in_person'] );
+		self::settings_area( 'intro_webinar', 'Intro, webinar', $settings['intro_webinar'] );
+		self::settings_row( 'ask', 'Feedback line', $settings['ask'] );
+		self::settings_area( 'signoff', 'Sign-off', $settings['signoff'] );
+		echo '</tbody></table>';
+		submit_button( 'Save template' );
+		echo '</form></div></div>';
+	}
+
+	private static function settings_row( string $name, string $label, string $value, string $type = 'text' ): void {
+		echo '<tr><th scope="row"><label for="hls-' . esc_attr( $name ) . '">' . esc_html( $label ) . '</label></th><td>';
+		echo '<input class="regular-text" type="' . esc_attr( $type ) . '" id="hls-' . esc_attr( $name ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( $value ) . '">';
+		echo '</td></tr>';
+	}
+
+	private static function settings_area( string $name, string $label, string $value ): void {
+		echo '<tr><th scope="row"><label for="hls-' . esc_attr( $name ) . '">' . esc_html( $label ) . '</label></th><td>';
+		echo '<textarea id="hls-' . esc_attr( $name ) . '" name="' . esc_attr( $name ) . '">' . esc_textarea( $value ) . '</textarea>';
+		echo '</td></tr>';
+	}
+
+	private static function handle_settings_post(): void {
+		if ( empty( $_POST['hls_action'] ) ) {
+			return;
+		}
+		check_admin_referer( 'hls_save_settings' );
+		$action = sanitize_key( wp_unslash( $_POST['hls_action'] ) );
+		if ( $action !== 'save_settings' ) {
+			return;
+		}
+		HLS_Settings::save( wp_unslash( $_POST ) );
+		set_transient(
+			self::flash_key(),
+			array(
+				'text'  => 'Email template saved.',
+				'error' => false,
+			),
+			60
+		);
+		wp_safe_redirect( admin_url( 'admin.php?page=hostlinks-surveys-settings' ) );
+		exit;
+	}
+
+	public static function ajax_send_test(): void {
+		self::assert_ajax();
+		$eve_id = absint( $_POST['eve_id'] ?? 0 );
+		$event  = HLS_Bridge::get_event( $eve_id );
+		if ( ! $event ) {
+			wp_send_json_error( array( 'message' => 'Class not found.' ) );
+		}
+		$page = HLS_DB::page_for_event( $eve_id );
+		$url  = trim( (string) ( $page['url'] ?? '' ) );
+		if ( $url === '' ) {
+			wp_send_json_error( array( 'message' => 'Create the survey page before sending a test.' ) );
+		}
+		$result = HLS_Mailer::send_test( $event, $url, sanitize_email( wp_unslash( (string) ( $_POST['test_email'] ?? '' ) ) ) );
+		if ( is_wp_error( $result ) ) {
+			wp_send_json_error( array( 'message' => $result->get_error_message() ) );
+		}
+		$to = sanitize_email( wp_unslash( (string) ( $_POST['test_email'] ?? '' ) ) );
+		wp_send_json_success( array( 'message' => 'Test sent to ' . $to . '. It was not sent to the class.' ) );
 	}
 
 	public static function ajax_load_attendees(): void {

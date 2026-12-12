@@ -180,25 +180,44 @@ class HLS_Copy {
 	 * @param array<string,mixed> $event
 	 */
 	public static function subject( array $event ): string {
-		$label = self::workshop_label( self::type_key( $event ) );
-		return $label === '' ? 'Workshop Feedback' : $label . ' Feedback';
+		$settings = HLS_Settings::get();
+		$subject  = trim( self::apply_template( $settings['subject'], $event ) );
+		return $subject === '' ? 'Workshop Feedback' : $subject;
 	}
 
 	/**
 	 * @param array<string,mixed> $event
 	 */
 	public static function email_intro( array $event ): string {
+		$settings = HLS_Settings::get();
+		$type     = self::type_key( $event );
+		$template = self::is_webinar( $event, $type ) ? $settings['intro_webinar'] : $settings['intro_in_person'];
+		return trim( self::apply_template( $template, $event ) );
+	}
+
+	/**
+	 * @param array<string,mixed> $event
+	 */
+	private static function apply_template( string $template, array $event ): string {
 		$type  = self::type_key( $event );
-		$label = self::workshop_label( $type );
 		$place = self::place( $event );
-		$dates = self::format_dates( (string) ( $event['eve_start'] ?? '' ), (string) ( $event['eve_end'] ?? '' ) );
-		if ( self::is_webinar( $event, $type ) ) {
-			return 'Thank you for attending the ' . $label . ', ' . $place . ', on ' . $dates . '.';
-		}
 		if ( $place === '' ) {
-			return 'Thank you for attending the ' . $label . ' on ' . $dates . '.';
+			$template = str_replace(
+				array( ' in {place}', ', {place},', ', {place}', '{place}, ' ),
+				array( '', ',', '', '' ),
+				$template
+			);
 		}
-		return 'Thank you for attending the ' . $label . ' in ' . $place . ' on ' . $dates . '.';
+		$filled = strtr(
+			$template,
+			array(
+				'{workshop}' => self::workshop_label( $type ),
+				'{place}'    => $place,
+				'{dates}'    => self::format_dates( (string) ( $event['eve_start'] ?? '' ), (string) ( $event['eve_end'] ?? '' ) ),
+			)
+		);
+		$filled = preg_replace( '/[ \t]{2,}/', ' ', $filled );
+		return trim( (string) $filled );
 	}
 
 	private static function abbr_in_text( string $text ): string {

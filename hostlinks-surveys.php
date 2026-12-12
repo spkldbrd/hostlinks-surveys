@@ -3,7 +3,7 @@
  * Plugin Name: Hostlinks Surveys
  * Plugin URI:  https://digitalsolution.com
  * Description: Create a Feedback survey page for a past class and email the link to active registrants.
- * Version:     1.0.1
+ * Version:     1.0.2
  * Author:      Digital Solution
  * Author URI:  https://digitalsolution.com
  * License:     GPL2
@@ -15,13 +15,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'HLS_VERSION', '1.0.1' );
+define( 'HLS_VERSION', '1.0.2' );
 define( 'HLS_DB_VERSION', '1.0.0' );
 define( 'HLS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'HLS_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'HLS_PLUGIN_FILE', __FILE__ );
 
 require_once HLS_PLUGIN_DIR . 'includes/class-hls-db.php';
+require_once HLS_PLUGIN_DIR . 'includes/class-hls-settings.php';
 require_once HLS_PLUGIN_DIR . 'includes/class-hls-copy.php';
 require_once HLS_PLUGIN_DIR . 'includes/class-hls-bridge.php';
 require_once HLS_PLUGIN_DIR . 'includes/class-hls-recipients.php';
