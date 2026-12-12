@@ -44,12 +44,9 @@ class HLS_Mailer {
 				continue;
 			}
 
-			$ok = wp_mail( $person['email'], $subject, $body, $headers );
-			if ( $ok ) {
-				HLS_DB::record_send( $eve_id, $email, '' );
+			if ( self::deliver( $eve_id, $person['email'], $subject, $body, $headers ) ) {
 				$sent++;
 			} else {
-				HLS_DB::record_send( $eve_id, $email, 'wp_mail returned false. Check SMTP2GO.' );
 				$failed++;
 			}
 		}
@@ -59,6 +56,34 @@ class HLS_Mailer {
 			'failed'  => $failed,
 			'skipped' => $skipped,
 		);
+	}
+
+	/**
+	 * Mail one registrant and record the result.
+	 *
+	 * @param array<string,mixed> $event
+	 */
+	public static function send_one( array $event, string $url, string $email ): bool {
+		$subject = HLS_Copy::subject( $event );
+		$body    = self::message_html( $event, $url );
+		$headers = array(
+			'Content-Type: text/html; charset=UTF-8',
+			'From: ' . self::FROM_NAME . ' <' . self::FROM_EMAIL . '>',
+		);
+		return self::deliver( (int) $event['eve_id'], $email, $subject, $body, $headers );
+	}
+
+	/**
+	 * @param array<int,string> $headers
+	 */
+	private static function deliver( int $eve_id, string $email, string $subject, string $body, array $headers ): bool {
+		$ok = wp_mail( $email, $subject, $body, $headers );
+		HLS_DB::record_send(
+			$eve_id,
+			strtolower( $email ),
+			$ok ? '' : 'wp_mail returned false. Check SMTP2GO.'
+		);
+		return (bool) $ok;
 	}
 
 	/**

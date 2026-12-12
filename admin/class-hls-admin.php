@@ -13,6 +13,9 @@ class HLS_Admin {
 		add_action( 'admin_menu', array( __CLASS__, 'register_menus' ) );
 		add_action( 'admin_init', array( __CLASS__, 'handle_post' ) );
 		add_action( 'admin_head', array( __CLASS__, 'styles' ) );
+		add_action( 'wp_ajax_hls_load_attendees', array( __CLASS__, 'ajax_load_attendees' ) );
+		add_action( 'wp_ajax_hls_create_page', array( __CLASS__, 'ajax_create_page' ) );
+		add_action( 'wp_ajax_hls_send_batch', array( __CLASS__, 'ajax_send_batch' ) );
 	}
 
 	public static function register_menus(): void {
@@ -46,6 +49,23 @@ class HLS_Admin {
 			.hls-wrap .hls-tablenav{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0 0}
 			.hls-wrap .button,.hls-wrap input[type=submit]{border-radius:8px!important}
 			.hls-wrap select{border-radius:8px}
+			.hls-grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(300px,.95fr);gap:16px;align-items:start}
+			.hls-grid>.hls-card{margin:0}
+			.hls-title{margin-bottom:0}
+			.hls-title h2{margin-bottom:6px}
+			.hls-progress{margin-top:12px}
+			.hls-bar{position:relative;height:10px;background:#f0f0f1;border-radius:999px;overflow:hidden}
+			.hls-bar>span{display:block;height:100%;width:0;background:#2271b1}
+			.hls-bar-indeterminate>span{width:40%;animation:hls-slide 1.1s ease-in-out infinite}
+			@keyframes hls-slide{0%{transform:translateX(-110%)}100%{transform:translateX(280%)}}
+			.hls-spin{display:inline-block;width:14px;height:14px;border:2px solid #c3c4c7;border-top-color:#2271b1;border-radius:50%;animation:hls-spin .7s linear infinite;vertical-align:-2px;margin-right:6px}
+			.hls-spin[hidden]{display:none}
+			@keyframes hls-spin{to{transform:rotate(360deg)}}
+			.hls-busy{position:fixed;inset:0;background:rgba(255,255,255,.72);z-index:100000;display:flex;align-items:center;justify-content:center}
+			.hls-busy[hidden]{display:none}
+			.hls-busy-card{background:#fff;border:1px solid #c3c4c7;padding:18px 20px;width:min(420px,calc(100% - 32px));box-shadow:0 8px 24px rgba(0,0,0,.08)}
+			.hls-busy-card p{margin:10px 0 0}
+			@media (max-width:960px){.hls-grid{grid-template-columns:1fr}}
 		</style>';
 	}
 
@@ -188,12 +208,15 @@ class HLS_Admin {
 			echo '<td>' . esc_html( $type ) . '</td>';
 			echo '<td>' . esc_html( HLS_Copy::format_dates( (string) $event['eve_start'], (string) $event['eve_end'] ) ) . '</td>';
 			echo '<td>' . ( $survey !== '' ? 'Ready' : '<span class="hls-muted">Not created</span>' ) . '</td>';
-			echo '<td><a class="button" href="' . esc_url( $open ) . '">Open</a></td>';
+			echo '<td><a class="button hls-open" href="' . esc_url( $open ) . '">Open</a></td>';
 			echo '</tr>';
 		}
 		echo '</tbody></table>';
 		self::render_pagination( $total, $page, $days );
-		echo '</div></div>';
+		echo '</div>';
+		self::render_busy_overlay( 'Opening this class…' );
+		self::render_open_script();
+		echo '</div>';
 	}
 
 	private static function render_class( int $eve_id ): void {
@@ -217,107 +240,236 @@ class HLS_Admin {
 			return;
 		}
 
-		$people = HLS_Recipients::for_event( $event );
-		$sends  = HLS_DB::sends_for_event( $eve_id );
-		$by_email = array();
-		foreach ( $sends as $send ) {
-			$by_email[ strtolower( (string) $send->email ) ] = $send;
-		}
-		$already = array();
-		if ( is_array( $people ) ) {
-			foreach ( $people as $person ) {
-				$prior = $by_email[ strtolower( $person['email'] ) ] ?? null;
-				if ( $prior && trim( (string) $prior->sent_at ) !== '' ) {
-					$already[] = $person;
-				}
-			}
-		}
-
 		$type  = HLS_Copy::workshop_label( HLS_Copy::type_key( $event ) );
 		$dates = HLS_Copy::format_dates( (string) $event['eve_start'], (string) $event['eve_end'] );
 		$place = HLS_Copy::place( $event );
-		echo '<div class="hls-card">';
+		$page  = HLS_DB::page_for_event( $eve_id );
+		$url   = trim( (string) ( $page['url'] ?? '' ) );
+		$nonce = wp_create_nonce( 'hls_class' );
+
+		echo '<div class="hls-screen" data-eve="' . esc_attr( (string) $eve_id ) . '" data-nonce="' . esc_attr( $nonce ) . '" data-ajax="' . esc_url( admin_url( 'admin-ajax.php' ) ) . '">';
+		echo '<div class="hls-card hls-title">';
 		echo '<h2>' . esc_html( HLS_Bridge::list_label( $event ) ) . '</h2>';
 		echo '<p>' . esc_html( $type ) . ' · ' . esc_html( $place ) . ' · ' . esc_html( $dates ) . '</p>';
 		echo '</div>';
 
-		echo '<div class="hls-card">';
-		echo '<h2>Attendees</h2>';
-		if ( is_wp_error( $people ) ) {
-			echo '<div class="notice notice-error"><p>' . esc_html( $people->get_error_message() ) . '</p></div>';
-		} else {
-			$count = count( $people );
-			echo '<p><strong>' . (int) $count . '</strong> registered. Canceled registrations are not included.</p>';
-			echo '<div class="hls-names">';
-			echo '<table class="widefat striped"><thead><tr><th>Name</th><th>Email</th><th>Survey email</th></tr></thead><tbody>';
-			if ( $count === 0 ) {
-				echo '<tr><td colspan="3">No one to email.</td></tr>';
-			}
-			foreach ( $people as $person ) {
-				$prior = $by_email[ strtolower( $person['email'] ) ] ?? null;
-				$state = 'Not sent';
-				if ( $prior && trim( (string) $prior->error ) !== '' && trim( (string) $prior->sent_at ) === '' ) {
-					$state = 'Failed';
-				} elseif ( $prior && trim( (string) $prior->sent_at ) !== '' ) {
-					$state = 'Sent';
-				}
-				$label = $person['name'] !== '' ? $person['name'] : $person['email'];
-				echo '<tr>';
-				echo '<td>' . esc_html( $label ) . '</td>';
-				echo '<td>' . esc_html( $person['email'] ) . '</td>';
-				echo '<td>' . esc_html( $state ) . '</td>';
-				echo '</tr>';
-			}
-			echo '</tbody></table></div>';
-		}
-		echo '</div>';
-
-		$page = HLS_DB::page_for_event( $eve_id );
-		$url  = trim( (string) ( $page['url'] ?? '' ) );
+		echo '<div class="hls-grid">';
 		echo '<div class="hls-card">';
 		echo '<h2>Survey page</h2>';
 		if ( $url === '' ) {
 			echo '<p>This creates the Feedback page for this class. It does not change the class marketing WEB URL, and it does not send email.</p>';
-			echo '<form method="post">';
+			echo '<form method="post" id="hls-create-form">';
 			wp_nonce_field( 'hls_create_page' );
 			echo '<input type="hidden" name="hls_action" value="create_page">';
 			echo '<input type="hidden" name="eve_id" value="' . esc_attr( (string) $eve_id ) . '">';
 			echo '<input type="hidden" name="days" value="' . esc_attr( (string) $days ) . '">';
-			submit_button( 'Create survey page', 'primary', 'submit', false );
+			submit_button( 'Create survey page', 'primary', 'submit', false, array( 'id' => 'hls-create' ) );
+			self::render_progress( 'hls-create-progress' );
 			echo '</form>';
 		} else {
 			echo '<p class="hls-link"><a href="' . esc_url( $url ) . '" target="_blank" rel="noopener">' . esc_html( $url ) . '</a></p>';
 			echo '<p class="hls-muted">From Client Services &lt;' . esc_html( HLS_Mailer::FROM_EMAIL ) . '&gt;<br>';
 			echo 'Subject: ' . esc_html( HLS_Copy::subject( $event ) ) . '</p>';
 			echo '<div class="hls-card" style="margin:0 0 12px">' . wp_kses_post( HLS_Mailer::message_html( $event, $url ) ) . '</div>';
-
-			if ( ! empty( $already ) ) {
-				echo '<div class="hls-again">';
-				echo '<p><strong>' . count( $already ) . ' already received this survey</strong></p>';
-				echo '<ul>';
-				foreach ( $already as $person ) {
-					$label = $person['name'] !== '' ? $person['name'] : $person['email'];
-					echo '<li>' . esc_html( $label ) . ' (' . esc_html( $person['email'] ) . ')</li>';
-				}
-				echo '</ul>';
-				echo '<p>A second send waits until you confirm mailing them again.</p>';
-				echo '</div>';
-			}
-
-			if ( is_array( $people ) && ! empty( $people ) ) {
-				echo '<form method="post">';
-				wp_nonce_field( 'hls_send' );
-				echo '<input type="hidden" name="hls_action" value="send">';
-				echo '<input type="hidden" name="eve_id" value="' . esc_attr( (string) $eve_id ) . '">';
-				echo '<input type="hidden" name="days" value="' . esc_attr( (string) $days ) . '">';
-				if ( ! empty( $already ) ) {
-					echo '<p><label><input type="checkbox" name="mail_again" value="1"> Mail these people again</label></p>';
-				}
-				submit_button( 'Send emails', 'primary', 'submit', false );
-				echo '</form>';
-			}
+			echo '<div id="hls-already"></div>';
+			echo '<form method="post" id="hls-send-form" data-ready="0">';
+			wp_nonce_field( 'hls_send' );
+			echo '<input type="hidden" name="hls_action" value="send">';
+			echo '<input type="hidden" name="eve_id" value="' . esc_attr( (string) $eve_id ) . '">';
+			echo '<input type="hidden" name="days" value="' . esc_attr( (string) $days ) . '">';
+			echo '<p id="hls-again-check" hidden><label><input type="checkbox" name="mail_again" value="1"> Mail these people again</label></p>';
+			echo '<p class="hls-actions"><span class="hls-spin" id="hls-send-wait"></span>';
+			submit_button( 'Send emails', 'primary', 'submit', false, array( 'id' => 'hls-send', 'disabled' => 'disabled' ) );
+			echo '</p>';
+			self::render_progress( 'hls-send-progress' );
+			echo '</form>';
 		}
+		echo '</div>';
+
+		echo '<div class="hls-card">';
+		echo '<h2>Attendees</h2>';
+		echo '<div id="hls-attendees-progress">';
+		echo '<div class="hls-bar hls-bar-indeterminate"><span></span></div>';
+		echo '<p class="hls-muted"><span class="hls-spin"></span>Loading registered attendees…</p>';
+		echo '</div>';
+		echo '<div id="hls-attendees-body"></div>';
+		echo '</div>';
 		echo '</div></div>';
+		self::render_class_script();
+		echo '</div>';
+	}
+
+	private static function render_progress( string $id ): void {
+		echo '<div id="' . esc_attr( $id ) . '" class="hls-progress" hidden>';
+		echo '<div class="hls-bar"><span></span></div>';
+		echo '<p class="hls-muted"><span class="hls-spin"></span><span class="hls-progress-text"></span></p>';
+		echo '</div>';
+	}
+
+	private static function render_busy_overlay( string $text ): void {
+		echo '<div id="hls-busy" class="hls-busy" hidden>';
+		echo '<div class="hls-busy-card">';
+		echo '<div class="hls-bar hls-bar-indeterminate"><span></span></div>';
+		echo '<p><span class="hls-spin"></span><span id="hls-busy-text">' . esc_html( $text ) . '</span></p>';
+		echo '</div></div>';
+	}
+
+	private static function render_open_script(): void {
+		echo '<script>
+		(function () {
+			var busy = document.getElementById("hls-busy");
+			document.querySelectorAll("a.hls-open").forEach(function (link) {
+				link.addEventListener("click", function () {
+					if (!busy) return;
+					busy.hidden = false;
+					link.setAttribute("aria-busy", "true");
+				});
+			});
+		})();
+		</script>';
+	}
+
+	private static function render_class_script(): void {
+		echo '<script>
+		(function () {
+			var root = document.querySelector(".hls-screen");
+			if (!root) return;
+			var ajax = root.getAttribute("data-ajax");
+			var nonce = root.getAttribute("data-nonce");
+			var eve = root.getAttribute("data-eve");
+
+			function post(action, fields) {
+				var body = new FormData();
+				body.append("action", action);
+				body.append("_ajax_nonce", nonce);
+				body.append("eve_id", eve);
+				Object.keys(fields || {}).forEach(function (key) {
+					body.append(key, fields[key]);
+				});
+				return fetch(ajax, { method: "POST", body: body, credentials: "same-origin" }).then(function (res) {
+					return res.json();
+				});
+			}
+
+			function showProgress(id, text, pct, indeterminate) {
+				var box = document.getElementById(id);
+				if (!box) return;
+				box.hidden = false;
+				var bar = box.querySelector(".hls-bar");
+				var fill = box.querySelector(".hls-bar > span");
+				var spin = box.querySelector(".hls-spin");
+				var label = box.querySelector(".hls-progress-text");
+				if (bar) bar.classList.toggle("hls-bar-indeterminate", !!indeterminate);
+				if (fill && !indeterminate) fill.style.width = (pct || 0) + "%";
+				if (spin) spin.hidden = false;
+				if (label) label.textContent = text;
+			}
+
+			function hideProgress(id) {
+				var box = document.getElementById(id);
+				if (box) box.hidden = true;
+			}
+
+			var progress = document.getElementById("hls-attendees-progress");
+			var body = document.getElementById("hls-attendees-body");
+			post("hls_load_attendees").then(function (data) {
+				if (progress) progress.hidden = true;
+				if (!data || !data.success) {
+					var message = (data && data.data && data.data.message) ? data.data.message : "Could not load attendees.";
+					if (body) body.innerHTML = "<div class=\"notice notice-error\"><p></p></div>";
+					var p = body ? body.querySelector("p") : null;
+					if (p) p.textContent = message;
+					return;
+				}
+				if (body) body.innerHTML = data.data.html || "";
+				var already = document.getElementById("hls-already");
+				var again = document.getElementById("hls-again-check");
+				if (already) already.innerHTML = data.data.already_html || "";
+				if (again) again.hidden = !data.data.already_count;
+				var form = document.getElementById("hls-send-form");
+				var send = document.getElementById("hls-send");
+				var wait = document.getElementById("hls-send-wait");
+				if (wait) wait.hidden = true;
+				if (form) form.dataset.ready = "1";
+				if (send && data.data.can_send) send.disabled = false;
+			}).catch(function () {
+				if (progress) progress.hidden = true;
+				if (body) body.innerHTML = "<div class=\"notice notice-error\"><p>Could not load attendees.</p></div>";
+			});
+
+			var createForm = document.getElementById("hls-create-form");
+			if (createForm) {
+				createForm.addEventListener("submit", function (event) {
+					event.preventDefault();
+					var button = document.getElementById("hls-create");
+					if (button) button.disabled = true;
+					showProgress("hls-create-progress", "Creating the survey page…", 0, true);
+					post("hls_create_page").then(function (data) {
+						if (!data || !data.success) {
+							var message = (data && data.data && data.data.message) ? data.data.message : "The survey page was not created.";
+							showProgress("hls-create-progress", message, 0, false);
+							var spin = document.querySelector("#hls-create-progress .hls-spin");
+							if (spin) spin.hidden = true;
+							if (button) button.disabled = false;
+							return;
+						}
+						window.location.reload();
+					}).catch(function () {
+						showProgress("hls-create-progress", "The survey page was not created.", 0, false);
+						if (button) button.disabled = false;
+					});
+				});
+			}
+
+			var sendForm = document.getElementById("hls-send-form");
+			if (sendForm) {
+				sendForm.addEventListener("submit", function (event) {
+					event.preventDefault();
+					if (sendForm.dataset.ready !== "1") return;
+					var button = document.getElementById("hls-send");
+					var box = sendForm.querySelector("[name=mail_again]");
+					var again = box && box.checked ? "1" : "0";
+					if (button) button.disabled = true;
+					showProgress("hls-send-progress", "Preparing the list…", 0, true);
+					post("hls_send_batch", { mode: "start", mail_again: again }).then(function (data) {
+						if (!data || !data.success) {
+							throw new Error((data && data.data && data.data.message) ? data.data.message : "Send stopped.");
+						}
+						var total = data.data.total || 0;
+						if (total === 0) {
+							showProgress("hls-send-progress", data.data.message || "No one to email.", 100, false);
+							var spin = document.querySelector("#hls-send-progress .hls-spin");
+							if (spin) spin.hidden = true;
+							if (button) button.disabled = false;
+							return;
+						}
+						var done = 0;
+						function step() {
+							return post("hls_send_batch", { mode: "step" }).then(function (result) {
+								if (!result || !result.success) {
+									throw new Error((result && result.data && result.data.message) ? result.data.message : "Send stopped.");
+								}
+								done = (result.data.sent || 0) + (result.data.failed || 0);
+								var who = result.data.email ? " — " + result.data.email : "";
+								showProgress("hls-send-progress", done + " of " + total + who, total ? Math.round((done / total) * 100) : 0, !result.data.done);
+								if (result.data.done) {
+									window.location.reload();
+									return;
+								}
+								return step();
+							});
+						}
+						return step();
+					}).catch(function (err) {
+						showProgress("hls-send-progress", err && err.message ? err.message : "Send stopped.", 0, false);
+						var spin = document.querySelector("#hls-send-progress .hls-spin");
+						if (spin) spin.hidden = true;
+						if (button) button.disabled = false;
+					});
+				});
+			}
+		})();
+		</script>';
 	}
 
 	private static function days_from_request(): int {
@@ -411,5 +563,287 @@ class HLS_Admin {
 
 	private static function flash_key(): string {
 		return 'hls_flash_' . get_current_user_id();
+	}
+
+	public static function ajax_load_attendees(): void {
+		self::assert_ajax();
+		$eve_id = absint( $_POST['eve_id'] ?? 0 );
+		$event  = HLS_Bridge::get_event( $eve_id );
+		if ( ! $event ) {
+			wp_send_json_error( array( 'message' => 'Class not found.' ) );
+		}
+		$people = HLS_Recipients::for_event( $event );
+		if ( is_wp_error( $people ) ) {
+			wp_send_json_error( array( 'message' => $people->get_error_message() ) );
+		}
+		$packed = self::attendee_view( $eve_id, $people );
+		wp_send_json_success(
+			array(
+				'html'          => $packed['html'],
+				'already_html'  => $packed['already_html'],
+				'already_count' => $packed['already_count'],
+				'can_send'      => count( $people ) > 0,
+			)
+		);
+	}
+
+	public static function ajax_create_page(): void {
+		self::assert_ajax();
+		$eve_id = absint( $_POST['eve_id'] ?? 0 );
+		$event  = HLS_Bridge::get_event( $eve_id );
+		if ( ! $event ) {
+			wp_send_json_error( array( 'message' => 'Class not found.' ) );
+		}
+		$result = HLS_Pages::create_for_event( $event );
+		if ( is_wp_error( $result ) ) {
+			wp_send_json_error( array( 'message' => $result->get_error_message() ) );
+		}
+		set_transient(
+			self::flash_key(),
+			array(
+				'text'  => 'Survey page is ready.',
+				'error' => false,
+			),
+			60
+		);
+		wp_send_json_success( array( 'url' => (string) ( $result['url'] ?? '' ) ) );
+	}
+
+	public static function ajax_send_batch(): void {
+		self::assert_ajax();
+		$eve_id = absint( $_POST['eve_id'] ?? 0 );
+		$mode   = sanitize_key( wp_unslash( $_POST['mode'] ?? '' ) );
+		$event  = HLS_Bridge::get_event( $eve_id );
+		if ( ! $event ) {
+			wp_send_json_error( array( 'message' => 'Class not found.' ) );
+		}
+		if ( $mode === 'start' ) {
+			self::ajax_send_start( $event );
+		}
+		if ( $mode === 'step' ) {
+			self::ajax_send_step( $event );
+		}
+		wp_send_json_error( array( 'message' => 'Unknown send step.' ) );
+	}
+
+	/**
+	 * @param array<string,mixed> $event
+	 */
+	private static function ajax_send_start( array $event ): void {
+		$eve_id = (int) $event['eve_id'];
+		$page   = HLS_DB::page_for_event( $eve_id );
+		$url    = trim( (string) ( $page['url'] ?? '' ) );
+		if ( $url === '' ) {
+			wp_send_json_error( array( 'message' => 'Create the survey page before sending.' ) );
+		}
+		$people = HLS_Recipients::for_event( $event );
+		if ( is_wp_error( $people ) ) {
+			wp_send_json_error( array( 'message' => $people->get_error_message() ) );
+		}
+		if ( empty( $people ) ) {
+			wp_send_json_success(
+				array(
+					'total'   => 0,
+					'message' => 'No registered attendees to email.',
+				)
+			);
+		}
+
+		$include  = ! empty( $_POST['mail_again'] ) && (string) wp_unslash( $_POST['mail_again'] ) === '1';
+		$by_email = self::sends_by_email( $eve_id );
+		$queue    = array();
+		$skipped  = 0;
+		foreach ( $people as $person ) {
+			$email   = strtolower( $person['email'] );
+			$prior   = $by_email[ $email ] ?? null;
+			$already = $prior && trim( (string) $prior->sent_at ) !== '';
+			if ( $already && ! $include ) {
+				$skipped++;
+				continue;
+			}
+			$queue[] = $email;
+		}
+
+		set_transient(
+			self::send_queue_key( $eve_id ),
+			array(
+				'emails'  => $queue,
+				'url'     => $url,
+				'sent'    => 0,
+				'failed'  => 0,
+				'skipped' => $skipped,
+				'index'   => 0,
+			),
+			30 * MINUTE_IN_SECONDS
+		);
+
+		if ( empty( $queue ) ) {
+			wp_send_json_success(
+				array(
+					'total'   => 0,
+					'message' => $skipped . ' already received this survey. Confirm below before mailing them again.',
+				)
+			);
+		}
+
+		wp_send_json_success(
+			array(
+				'total' => count( $queue ),
+				'sent'  => 0,
+				'failed'=> 0,
+			)
+		);
+	}
+
+	/**
+	 * @param array<string,mixed> $event
+	 */
+	private static function ajax_send_step( array $event ): void {
+		$eve_id = (int) $event['eve_id'];
+		$key    = self::send_queue_key( $eve_id );
+		$queue  = get_transient( $key );
+		if ( ! is_array( $queue ) || empty( $queue['emails'] ) || ! is_array( $queue['emails'] ) ) {
+			wp_send_json_error( array( 'message' => 'The send list expired. Reload the page and try again.' ) );
+		}
+		$index  = (int) ( $queue['index'] ?? 0 );
+		$emails = $queue['emails'];
+		$total  = count( $emails );
+		if ( $index >= $total ) {
+			delete_transient( $key );
+			wp_send_json_success(
+				array(
+					'done'   => true,
+					'total'  => $total,
+					'sent'   => (int) ( $queue['sent'] ?? 0 ),
+					'failed' => (int) ( $queue['failed'] ?? 0 ),
+					'email'  => '',
+				)
+			);
+		}
+
+		$email = (string) $emails[ $index ];
+		$ok    = HLS_Mailer::send_one( $event, (string) $queue['url'], $email );
+		if ( $ok ) {
+			$queue['sent'] = (int) $queue['sent'] + 1;
+		} else {
+			$queue['failed'] = (int) $queue['failed'] + 1;
+		}
+		$queue['index'] = $index + 1;
+		$done           = $queue['index'] >= $total;
+		if ( $done ) {
+			$sent    = (int) $queue['sent'];
+			$failed  = (int) $queue['failed'];
+			$skipped = (int) ( $queue['skipped'] ?? 0 );
+			$parts   = array( 'Sent ' . $sent . '.' );
+			if ( $failed > 0 ) {
+				$parts[] = $failed . ' failed.';
+			}
+			if ( $skipped > 0 ) {
+				$parts[] = $skipped . ' already received it and were not mailed again.';
+			}
+			set_transient(
+				self::flash_key(),
+				array(
+					'text'  => implode( ' ', $parts ),
+					'error' => $failed > 0 && $sent === 0,
+				),
+				60
+			);
+			delete_transient( $key );
+		} else {
+			set_transient( $key, $queue, 30 * MINUTE_IN_SECONDS );
+		}
+
+		wp_send_json_success(
+			array(
+				'done'   => $done,
+				'total'  => $total,
+				'sent'   => (int) $queue['sent'],
+				'failed' => (int) $queue['failed'],
+				'email'  => $email,
+			)
+		);
+	}
+
+	/**
+	 * @param array<int,array{name:string,email:string,status:string}> $people
+	 * @return array{html:string,already_html:string,already_count:int}
+	 */
+	private static function attendee_view( int $eve_id, array $people ): array {
+		$by_email = self::sends_by_email( $eve_id );
+		$already  = array();
+		foreach ( $people as $person ) {
+			$prior = $by_email[ strtolower( $person['email'] ) ] ?? null;
+			if ( $prior && trim( (string) $prior->sent_at ) !== '' ) {
+				$already[] = $person;
+			}
+		}
+
+		ob_start();
+		$count = count( $people );
+		echo '<p><strong>' . (int) $count . '</strong> registered. Canceled registrations are not included.</p>';
+		echo '<div class="hls-names">';
+		echo '<table class="widefat striped"><thead><tr><th>Name</th><th>Email</th><th>Survey email</th></tr></thead><tbody>';
+		if ( $count === 0 ) {
+			echo '<tr><td colspan="3">No one to email.</td></tr>';
+		}
+		foreach ( $people as $person ) {
+			$prior = $by_email[ strtolower( $person['email'] ) ] ?? null;
+			$state = 'Not sent';
+			if ( $prior && trim( (string) $prior->error ) !== '' && trim( (string) $prior->sent_at ) === '' ) {
+				$state = 'Failed';
+			} elseif ( $prior && trim( (string) $prior->sent_at ) !== '' ) {
+				$state = 'Sent';
+			}
+			$label = $person['name'] !== '' ? $person['name'] : $person['email'];
+			echo '<tr>';
+			echo '<td>' . esc_html( $label ) . '</td>';
+			echo '<td>' . esc_html( $person['email'] ) . '</td>';
+			echo '<td>' . esc_html( $state ) . '</td>';
+			echo '</tr>';
+		}
+		echo '</tbody></table></div>';
+		$html = (string) ob_get_clean();
+
+		$already_html = '';
+		if ( ! empty( $already ) ) {
+			ob_start();
+			echo '<div class="hls-again">';
+			echo '<p><strong>' . count( $already ) . ' already received this survey</strong></p><ul>';
+			foreach ( $already as $person ) {
+				$label = $person['name'] !== '' ? $person['name'] : $person['email'];
+				echo '<li>' . esc_html( $label ) . ' (' . esc_html( $person['email'] ) . ')</li>';
+			}
+			echo '</ul><p>A second send waits until you confirm mailing them again.</p></div>';
+			$already_html = (string) ob_get_clean();
+		}
+
+		return array(
+			'html'          => $html,
+			'already_html'  => $already_html,
+			'already_count' => count( $already ),
+		);
+	}
+
+	/**
+	 * @return array<string,object>
+	 */
+	private static function sends_by_email( int $eve_id ): array {
+		$by_email = array();
+		foreach ( HLS_DB::sends_for_event( $eve_id ) as $send ) {
+			$by_email[ strtolower( (string) $send->email ) ] = $send;
+		}
+		return $by_email;
+	}
+
+	private static function assert_ajax(): void {
+		check_ajax_referer( 'hls_class' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => 'You cannot do that from this account.' ), 403 );
+		}
+	}
+
+	private static function send_queue_key( int $eve_id ): string {
+		return 'hls_send_queue_' . get_current_user_id() . '_' . $eve_id;
 	}
 }
