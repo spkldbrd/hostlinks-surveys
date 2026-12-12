@@ -102,9 +102,12 @@ class HLS_Admin {
 			.hls-busy[hidden]{display:none}
 			.hls-busy-card{background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:18px 20px;width:min(420px,calc(100% - 32px));box-shadow:0 8px 24px rgba(16,24,40,.12)}
 			.hls-busy-card p{margin:10px 0 0}
-			.hls-settings th{width:180px;text-align:left;padding:10px 12px 10px 0;vertical-align:top;font-size:13px;font-weight:600;color:#374151}
+			.hls-settings{width:100%;max-width:860px}
+			.hls-settings th{width:160px;text-align:left;padding:10px 16px 10px 0;vertical-align:top;font-size:13px;font-weight:600;color:#374151}
 			.hls-settings td{padding:10px 0}
-			.hls-settings input.regular-text,.hls-settings textarea{width:100%;max-width:560px}
+			.hls-wrap .hls-settings input.regular-text,
+			.hls-wrap .hls-settings textarea{width:100%!important;max-width:none;box-sizing:border-box}
+			.hls-field-hint{margin:6px 0 0;color:#6b7280;font-size:12px}
 			@media (max-width:960px){.hls-grid{grid-template-columns:1fr}.hls-search{min-width:0;width:100%}}
 		</style>';
 	}
@@ -720,7 +723,7 @@ class HLS_Admin {
 		echo '<table class="hls-settings"><tbody>';
 		self::settings_row( 'from_name', 'From name', $settings['from_name'] );
 		self::settings_row( 'from_email', 'From email', $settings['from_email'], 'email' );
-		self::settings_row( 'test_email', 'Default test email', $settings['test_email'], 'email' );
+		self::settings_row( 'test_email', 'Default test email', $settings['test_email'], 'email', 'Used next to Send test on a class. It is not mailed unless you send a test.' );
 		self::settings_row( 'subject', 'Subject', $settings['subject'] );
 		self::settings_area( 'intro_in_person', 'Intro, in person', $settings['intro_in_person'] );
 		self::settings_area( 'intro_webinar', 'Intro, webinar', $settings['intro_webinar'] );
@@ -731,9 +734,16 @@ class HLS_Admin {
 		echo '</form></div></div>';
 	}
 
-	private static function settings_row( string $name, string $label, string $value, string $type = 'text' ): void {
+	private static function settings_row( string $name, string $label, string $value, string $type = 'text', string $hint = '' ): void {
 		echo '<tr><th scope="row"><label for="hls-' . esc_attr( $name ) . '">' . esc_html( $label ) . '</label></th><td>';
-		echo '<input class="regular-text" type="' . esc_attr( $type ) . '" id="hls-' . esc_attr( $name ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( $value ) . '">';
+		echo '<input class="regular-text" type="' . esc_attr( $type ) . '" id="hls-' . esc_attr( $name ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( $value ) . '"';
+		if ( $type === 'email' && $name === 'test_email' ) {
+			echo ' placeholder="name@grantwritingusa.net" autocomplete="email"';
+		}
+		echo '>';
+		if ( $hint !== '' ) {
+			echo '<p class="hls-field-hint">' . esc_html( $hint ) . '</p>';
+		}
 		echo '</td></tr>';
 	}
 
