@@ -317,6 +317,15 @@ class HLS_Admin {
 			echo '</form>';
 		} else {
 			echo '<p class="hls-link"><a href="' . esc_url( $url ) . '" target="_blank" rel="noopener">' . esc_html( $url ) . '</a></p>';
+			echo '<form method="post" id="hls-create-form">';
+			wp_nonce_field( 'hls_create_page' );
+			echo '<input type="hidden" name="hls_action" value="create_page">';
+			echo '<input type="hidden" name="eve_id" value="' . esc_attr( (string) $eve_id ) . '">';
+			echo '<input type="hidden" name="days" value="' . esc_attr( (string) $days ) . '">';
+			submit_button( 'Recreate survey page', 'secondary', 'submit', false, array( 'id' => 'hls-create' ) );
+			echo '<p class="hls-field-hint">Builds a new Feedback page and replaces this link. It does not email the class.</p>';
+			self::render_progress( 'hls-create-progress' );
+			echo '</form>';
 			$mail = HLS_Settings::get();
 			echo '<p class="hls-muted">From ' . esc_html( $mail['from_name'] ) . ' &lt;' . esc_html( $mail['from_email'] ) . '&gt;<br>';
 			echo 'Subject: ' . esc_html( HLS_Copy::subject( $event ) );
